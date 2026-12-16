@@ -1,5 +1,8 @@
-<a name="top"></a> 
+<a name="top"></a>
+
 <div align="center">
+
+<img src="sim/ripes/5%20stage%20processor/RISC-V%20Five-Stage%20Pipeline%20Processor.png" width="900" alt="RISC-V 5-Stage Pipelined Processor">
 
 # 5-Stage Pipelined RISC-V Processor
 
@@ -11,10 +14,6 @@
 ![Tests](https://img.shields.io/badge/tests-187%20vectors%20%2B%209%20programs-brightgreen?style=for-the-badge)
 ![CPI](https://img.shields.io/badge/Average%20CPI-1.390-0076A8?style=for-the-badge)
 ![Status](https://img.shields.io/badge/Status-Completed-brightgreen?style=for-the-badge)
-
-
-
-<img src="sim/ripes/5%20stage%20processor/RISC-V%20Five-Stage%20Pipeline%20Processor.png" width="900" alt="RISC-V 5-Stage Pipelined Processor">
 
 **CAO Project, Fall 2026**
 Department of Computer Engineering, Bahria University Islamabad
@@ -30,14 +29,15 @@ Department of Computer Engineering, Bahria University Islamabad
 3. [Supported Instructions](#3-supported-instructions)
 4. [Datapath and Control Unit](#4-datapath-and-control-unit)
 5. [Hazard Handling](#5-hazard-handling)
-6. [Repository Structure](#6-repository-structure)
-7. [Verilog Modules](#7-verilog-modules)
-8. [Tools and How to Run](#8-tools-and-how-to-run)
-9. [Verification](#9-verification)
-10. [Performance Evaluation](#10-performance-evaluation)
-11. [Documentation](#11-documentation)
-12. [Limitations and Future Work](#12-limitations-and-future-work)
-13. [Team](#13-team)
+6. [Design Decisions](#6-design-decisions)
+7. [Repository Structure](#7-repository-structure)
+8. [Verilog Modules](#8-verilog-modules)
+9. [Tools and How to Run](#9-tools-and-how-to-run)
+10. [Verification](#10-verification)
+11. [Performance Evaluation](#11-performance-evaluation)
+12. [Documentation](#12-documentation)
+13. [Limitations and Future Work](#13-limitations-and-future-work)
+14. [Team](#14-team)
 
 <div align="right"><a href="#top">Back to top</a></div>
 
@@ -116,6 +116,22 @@ Three of the registers also accept extra control from the hazard logic:
 - **EX/MEM** and **MEM/WB** always update, because once an instruction has reached the Memory stage it must be allowed to finish.
 
 Every pipeline register carries a `valid` bit. A bubble has `valid = 0` and writes nothing, which also makes it possible to count retired instructions at the Write Back stage for the CPI measurement.
+
+### Cycle by Cycle Execution
+
+The table below is taken from the simulation of test program 1. It shows the instruction in the Execute stage on each clock edge, the ALU result it produces, and the two forwarding selects chosen for it.
+
+| Time | Instruction in EX | ALU result | `forward_a` | `forward_b` | Written back this cycle |
+| --- | --- | --- | --- | --- | --- |
+| 50 ns | `addi x1, x0, 5` | 5 | `00` | `00` | none |
+| 60 ns | `addi x2, x0, 10` | 10 | `00` | `00` | none |
+| 70 ns | `add x3, x1, x2` | 15 | `01` | `10` | `x1 = 5` |
+| 80 ns | `sub x4, x2, x1` | 5 | `01` | `00` | `x2 = 10` |
+| 90 ns | `addi x5, x0, 1024` | 1024 | `00` | `00` | `x3 = 15` |
+| 100 ns | `add x5, x5, x5` | 2048 | `10` | `10` | `x4 = 5` |
+| 110 ns | `add x5, x5, x5` | 4096 | `10` | `10` | `x5 = 1024` |
+
+Two rows are worth reading closely. At **70 ns** the instruction `add x3, x1, x2` needs `x1` and `x2`, and neither has reached the register file yet: `x2` comes from EX/MEM (`10`) and `x1` from MEM/WB (`01`). At **100 ns** both operands of `add x5, x5, x5` come from the instruction immediately before it, so both selects are `10` and `x5` doubles every cycle.
 
 <div align="right"><a href="#top">Back to top</a></div>
 
@@ -247,6 +263,11 @@ The EX/MEM test is written first, so it wins when both match. That is correct, b
 | 3 | Being written to the register file | Write-first bypass inside the register file | No stall |
 | 1 (load result) | Not ready yet | Stall one cycle, then forward | One cycle |
 
+<div align="center">
+<img src="sim/waveforms%20images/tb_forwarding_unit_waveform.png" width="820" alt="Forwarding unit waveform">
+<br><sub><i>Forwarding unit testbench: both select signals respond to every combination of matching destination registers</i></sub>
+</div>
+
 ### 5.2 Load-Use Hazard and Stalling
 
 A load is different from an arithmetic instruction because its result is not ready at the end of Execute. It comes out of data memory at the end of Memory. If the next instruction needs that value, there is nothing to forward at the moment it is required.
@@ -266,7 +287,25 @@ assign stall = id_ex_mem_read && (id_ex_rd != 5'd0) &&
 
 When `stall` is high the program counter and IF/ID hold their values, so the same instruction is decoded again in the next cycle, and ID/EX is cleared so that a bubble moves forward instead. One cycle later the load has reached MEM/WB and ordinary forwarding supplies the value.
 
-The `uses_rs1` and `uses_rs2` signals come from the control unit and state whether the instruction really reads each source register. This matters because in an I-type instruction and in a load, bits 24 down to 20 are part of the immediate and not a register number. Without these signals the processor would stall whenever those bits happened to match the destination of a load in Execute. Section 9.4 shows a real case where this makes a measurable difference.
+The `uses_rs1` and `uses_rs2` signals come from the control unit and state whether the instruction really reads each source register. This matters because in an I-type instruction and in a load, bits 24 down to 20 are part of the immediate and not a register number. Without these signals the processor would stall whenever those bits happened to match the destination of a load in Execute. Section 10.4 shows a real case where this makes a measurable difference.
+
+The trace below comes from the same simulation and shows one stall followed by one taken branch.
+
+| Time | `stall` | `branch_taken` | PC | Instruction in Decode | What happens |
+| --- | --- | --- | --- | --- | --- |
+| 130 ns | 0 | 0 | `0x28` | `lw x6, 0(x5)` | The load is decoded normally |
+| 140 ns | **1** | 0 | `0x2c` | `add x7, x6, x1` | Load-use hazard found, stall raised |
+| 150 ns | 0 | 0 | `0x2c` | `add x7, x6, x1` | PC and IF/ID held, a bubble enters EX |
+| 160 ns | 0 | 0 | `0x30` | `beq x1, x1, L1` | `add x7` completes in EX with the forwarded load value, 20 |
+| 170 ns | 0 | **1** | `0x34` | `addi x8, x0, 99` | Branch taken in EX, this instruction is flushed |
+| 180 ns | 0 | 0 | `0x38` | NOP (bubble) | PC jumps to `L1` and the pipeline refills |
+
+Note that the PC holds the same value at 140 ns and 150 ns, which is the stall, and then jumps from `0x34` to `0x38` at 180 ns, which is the branch.
+
+<div align="center">
+<img src="sim/waveforms%20images/tb_hazard_detection_unit_waveform.png" width="820" alt="Hazard detection unit waveform">
+<br><sub><i>Hazard detection unit testbench: stall rises only for a true load-use dependency</i></sub>
+</div>
 
 ### 5.3 Control Hazards and Flushing
 
@@ -289,6 +328,11 @@ A bubble has its valid bit set to zero and all control signals set to zero, so i
 
 In the top module the PC enable is written as `pc_en = ~stall | branch_taken`, so a flush always has priority over a stall.
 
+<div align="center">
+<img src="sim/waveforms%20images/tb_branch_unit_wavefoem.png" width="820" alt="Branch unit waveform">
+<br><sub><i>Branch unit testbench: BEQ and BNE taken and not taken, with the computed branch target</i></sub>
+</div>
+
 ### 5.4 Pipeline Timing Diagram
 
 ![Pipeline Timing Diagram](docs/architecture/pipeline_timing_prog1.png)
@@ -299,7 +343,51 @@ The diagram traces test program 1, which contains a forwarding case, a load-use 
 
 ---
 
-## 6. Repository Structure
+## 6. Design Decisions
+
+Several choices had to be made that the specification leaves open. They were fixed before coding started and followed in every module, so the design stayed consistent.
+
+### Branch Handling
+
+| Decision | Reason | Module |
+| --- | --- | --- |
+| Branches are resolved in the Execute stage. | The operands already pass through the forwarding muxes and the ALU already computes `rs1 - rs2`, so no extra comparator or forwarding path is needed. | `branch_unit` |
+| Predict not taken. A taken branch flushes IF/ID and clears ID/EX. | Needs no prediction hardware. The two wrong-path instructions become bubbles, so the penalty is a fixed two cycles. | `branch_unit`, `if_id_reg`, `id_ex_reg` |
+| Branch target is `PC + immediate`, computed inside the branch unit. | `imm_gen` already places bit 0 at zero in the B-type immediate, so no shift is needed. | `branch_unit`, `imm_gen` |
+
+### Data Hazards
+
+| Decision | Reason | Module |
+| --- | --- | --- |
+| Forwarding from EX/MEM (select `10`) and MEM/WB (select `01`). EX/MEM has priority, `x0` is never forwarded, and store data also uses the forwarded value. | Removes the stall for every dependency on an ALU result. EX/MEM holds the newer value, so it must win. | `forwarding_unit`, `ex_mem_reg` |
+| The register file writes on the rising edge and bypasses the write value to its read ports. | Covers a dependency three instructions apart without a third forwarding path. | `register_file` |
+| A load-use hazard causes a one cycle stall and a bubble. The control unit supplies `uses_rs1` and `uses_rs2`. | Load data is not ready in time for forwarding. The two signals prevent false stalls on I-type instructions and loads, which have no real rs2. | `hazard_detection_unit`, `control_unit` |
+
+### Control and Datapath
+
+| Decision | Reason | Module |
+| --- | --- | --- |
+| Two level control: the main control unit makes a 2-bit `ALUOp`, and the ALU control turns it into a 4-bit ALU code. | Keeps the main decoder small. A new ALU operation only changes the second level. | `control_unit`, `alu_control`, `alu` |
+| Only the twelve required instructions are decoded. Any other opcode becomes a NOP. | An unsupported instruction can never write a register or memory. | `control_unit` |
+| Every pipeline register carries a valid bit. | Bubbles have `valid = 0` and write nothing, and retired instructions can be counted at WB for the CPI. | all pipeline registers |
+| Combinational modules contain no pipeline specific logic. | The same files can be reused in a single-cycle design. | `alu`, `alu_control`, `control_unit`, `imm_gen` |
+
+### Memory, Clock and Scope
+
+| Decision | Reason | Module |
+| --- | --- | --- |
+| Separate instruction and data memories (Harvard). | IF and MEM work in the same cycle without a structural hazard. | `instruction_memory`, `data_memory` |
+| 256 words (1 KB) each, word access only. | Enough for all test programs. `LW` and `SW` only access full words. | `instruction_memory`, `data_memory` |
+| Instruction memory is filled with NOP before the program is loaded. Data memory is cleared by an initial loop, not by reset. | No unknown values after the end of a program. A real RAM block has no reset input. | `instruction_memory`, `data_memory` |
+| One clock, rising edge only. Reset is synchronous and active high and sets the PC to 0. | Simple and predictable timing across every module. | all sequential modules |
+| The single-cycle comparison uses the built-in single-cycle processor of Ripes. | Gives an independent reference without writing and verifying a second Verilog design. | not applicable |
+| No cache is implemented. | Not in the project requirements, and both memories answer in one cycle. | not applicable |
+
+<div align="right"><a href="#top">Back to top</a></div>
+
+---
+
+## 7. Repository Structure
 
 ```
 riscv-5-stage-pipelined-processor/
@@ -331,7 +419,7 @@ riscv-5-stage-pipelined-processor/
 
 ---
 
-## 7. Verilog Modules
+## 8. Verilog Modules
 
 The processor is built from sixteen Verilog files. Fifteen are components and the sixteenth is the top module that wires them together.
 
@@ -360,7 +448,7 @@ The three multiplexers of the datapath (the PC select mux, the two forwarding mu
 
 ---
 
-## 8. Tools and How to Run
+## 9. Tools and How to Run
 
 | Tool | Version | Purpose |
 | --- | --- | --- |
@@ -405,11 +493,11 @@ During simulation Vivado prints a warning saying that `program.mem` cannot be op
 
 ---
 
-## 9. Verification
+## 10. Verification
 
 Verification was carried out at two levels. Each module was tested alone before it was connected, and then the complete processor was tested with nine programs. A fault found in a module of fifty lines is far easier to locate than the same fault found in a processor of twelve hundred lines.
 
-### 9.1 Module Level Verification
+### 10.1 Module Level Verification
 
 Twelve testbenches apply directed test vectors to the individual modules. Each testbench contains the expected value for every vector and prints PASS or FAIL for each one.
 
@@ -431,7 +519,50 @@ Twelve testbenches apply directed test vectors to the individual modules. Each t
 
 ![Module Testbench Console Output](sim/Tcl%20Cosole/tb_forwarding_unit_console.png)
 
-### 9.2 Processor Level Verification
+
+<details open>
+<summary><b>Module waveforms</b></summary>
+<br>
+<table>
+<tr>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_alu_waveform.png" width="100%"><br><sub><b>alu</b></sub></td>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_alu_control_waveform.png" width="100%"><br><sub><b>alu_control</b></sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_imm_gen_waveform.png" width="100%"><br><sub><b>imm_gen</b></sub></td>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_control_unit_waveform.png" width="100%"><br><sub><b>control_unit</b></sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_register_file_waveform.png" width="100%"><br><sub><b>register_file</b></sub></td>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_program_counter_waveform.png" width="100%"><br><sub><b>program_counter</b></sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_pipeline_regs_waveform.png" width="100%"><br><sub><b>pipeline registers</b></sub></td>
+<td align="center" width="50%"><img src="sim/waveforms%20images/tb_data_memory_waveform.png" width="100%"><br><sub><b>data_memory</b></sub></td>
+</tr>
+</table>
+</details>
+
+<details>
+<summary><b>Module console output</b></summary>
+<br>
+<table>
+<tr>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_alu_console.png" width="100%"><br><sub><b>tb_alu</b></sub></td>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_imm_gen_console.png" width="100%"><br><sub><b>tb_imm_gen</b></sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_register_file_console.png" width="100%"><br><sub><b>tb_register_file</b></sub></td>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_hazard_detection_unit_console.png" width="100%"><br><sub><b>tb_hazard_detection_unit</b></sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_pipeline_regs_console.png" width="100%"><br><sub><b>tb_pipeline_regs</b></sub></td>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_instruction_memory_console.png" width="100%"><br><sub><b>tb_instruction_memory</b></sub></td>
+</tr>
+</table>
+</details>
+
+### 10.2 Processor Level Verification
 
 The testbench [`tb_riscv_top.v`](tb/tb_riscv_top.v) runs all nine programs on the complete processor. It is **self checking**: for each program it compares the final state of the processor against expected values and prints a verdict.
 
@@ -479,7 +610,21 @@ Each program compares 52 values (32 registers, 16 memory words and 4 counters). 
 
 ![Processor Testbench Console Output](sim/Tcl%20Cosole/tb_riscv_top_console.png)
 
-### 9.3 Waveform Inspection
+The run prints the expected and the actual value for every register, every memory word and every counter, for all nine programs.
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_riscv_top_testcases_1.png" width="100%"><br><sub><b>Programs 1 to 3</b></sub></td>
+<td align="center" width="50%"><img src="sim/Tcl%20Cosole/tb_riscv_top_testcases_2.png" width="100%"><br><sub><b>Programs 4 to 6</b></sub></td>
+</tr>
+</table>
+
+<div align="center">
+<img src="sim/Tcl%20Cosole/tb_riscv_top_testcases_3.png" width="720" alt="Programs 7 to 9 and final summary">
+<br><sub><b>Programs 7 to 9 and the final summary</b></sub>
+</div>
+
+### 10.3 Waveform Inspection
 
 Waveform inspection was used alongside the self checking output, because a waveform shows how the result was reached and not only whether it is correct.
 
@@ -492,9 +637,14 @@ Reading the waveform of test program 1:
 - `forward_a = 01` with `forward_b = 10` while `add x3, x1, x2` is in Execute. The value of `x2` comes from EX/MEM and the value of `x1` from MEM/WB, neither of which has reached the register file yet.
 - `wb_rd` and `wb_write_data` show registers `x1` to `x5` written in order, four cycles behind fetch.
 
+<div align="center">
+<img src="sim/waveforms%20images/tb_riscv_top_waveform_test8.png.png" width="820" alt="Branch hazards waveform">
+<br><sub><i>Test program 8, branch_hazards: repeated taken branches and the flush that follows each one</i></sub>
+</div>
+
 All thirteen waveform configurations and screenshots are in [`sim/waveforms/`](sim/waveforms) and [`sim/waveforms images/`](sim/waveforms%20images).
 
-### 9.4 Cross Check with Ripes
+### 10.4 Cross Check with Ripes
 
 The nine programs were also executed in **Ripes** on its five stage processor, to check the design against a tool written independently.
 
@@ -505,6 +655,13 @@ The nine programs were also executed in **Ripes** on its five stage processor, t
 <img src="sim/ripes/5%20stage%20processor/pipeline%20diagram/1.png" width="620" alt="Ripes pipeline diagram">
 <br><sub><i>Ripes pipeline diagram for test program 1</i></sub>
 </div>
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="sim/ripes/5%20stage%20processor/registers/1.png" width="100%"><br><sub><b>Final register values in Ripes</b></sub></td>
+<td align="center" width="50%"><img src="sim/ripes/5%20stage%20processor/execution%20info/1.png" width="100%"><br><sub><b>Ripes execution information: cycle and instruction counts</b></sub></td>
+</tr>
+</table>
 
 The register and memory results agree for all nine programs. The cycle counts agree for eight of the nine.
 
@@ -533,9 +690,9 @@ The hazard detection unit in this design uses the `uses_rs2` signal from the con
 
 ---
 
-## 10. Performance Evaluation
+## 11. Performance Evaluation
 
-### 10.1 Cycle Count Rule
+### 11.1 Cycle Count Rule
 
 The number of cycles a program takes on this processor follows a simple rule. One cycle is needed per instruction, four more are needed to fill the pipeline before the first instruction completes, one is added for every stall and two for every taken branch.
 
@@ -547,7 +704,7 @@ CPI = C / N = 1 + (4 + S + 2B) / N
 
 Where `N` is the number of instructions executed, `S` the number of stall cycles, `B` the number of taken branches and `C` the total cycle count. The rule was verified against the measured cycle count for all nine programs and holds exactly in every case.
 
-### 10.2 CPI per Program
+### 11.2 CPI per Program
 
 ![CPI per Program](docs/performance/CPI_per_program.png)
 
@@ -556,7 +713,12 @@ The average CPI across all nine programs is **1.390**. The ideal value for a fiv
 - The programs **memory** and **forwarding** are closest to the ideal at **1.167**, because neither contains a stall or a taken branch, so their only overhead is the pipeline fill spread over 24 instructions.
 - The program **branch_hazards** is furthest at **1.696**, because it packs five taken branches and two stalls into only 23 instructions.
 
-### 10.3 Comparison with a Single-Cycle Processor
+<div align="center">
+<img src="docs/performance/Overhead_per_program.png" width="760" alt="Overhead per program">
+<br><sub><i>Stall and flush overhead for each program</i></sub>
+</div>
+
+### 11.3 Comparison with a Single-Cycle Processor
 
 A single-cycle processor completes one instruction per cycle, so its CPI is 1.0 and it appears better by that measure alone. CPI on its own is misleading, because the two processors do not run at the same clock speed. A single-cycle processor must have a clock period long enough for the slowest instruction to pass through the whole datapath, while a pipelined processor only needs a period long enough for its slowest single stage.
 
@@ -579,7 +741,12 @@ A single-cycle processor completes one instruction per cycle, so its CPI is 1.0 
 | Total execution time | 215.2 ns | 74.8 ns |
 | **Speedup** | **1.00x** | **2.88x** |
 
-![Speedup](docs/performance/Speedup.png)
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/performance/Speedup.png" width="100%"><br><sub><b>Speedup per program</b></sub></td>
+<td align="center" width="50%"><img src="docs/performance/Execution_time.png" width="100%"><br><sub><b>Execution time, single-cycle against pipelined</b></sub></td>
+</tr>
+</table>
 
 The pipelined processor is **2.88 times faster** overall. The theoretical maximum for a five stage pipeline is 5.00. Dividing 5 by the CPI of 1.390 gives 3.60, and the remaining difference comes from the fact that the five stages are not perfectly balanced, since the slowest stage takes 200 ps while the register write stage takes only 100 ps.
 
@@ -587,9 +754,14 @@ The single-cycle reference figures were obtained by running the same nine progra
 
 ![Ripes Single Cycle Processor](sim/ripes/Single%20cycle%20processor/single_cycle_riscv_processor.png)
 
-### 10.4 Where the Extra Cycles Go
+### 11.4 Where the Extra Cycles Go
 
-![Cycle Breakdown](docs/performance/Cycle_breakdown.png)
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/performance/Cycle_breakdown.png" width="100%"><br><sub><b>Where all 374 cycles go</b></sub></td>
+<td align="center" width="50%"><img src="docs/performance/Cycles_comparison.png" width="100%"><br><sub><b>Cycles per program, single-cycle against pipelined</b></sub></td>
+</tr>
+</table>
 
 Of the 374 cycles used across the nine programs, 269 do useful work and the remaining 105 are overhead.
 
@@ -603,13 +775,13 @@ Of the 374 cycles used across the nine programs, 269 do useful work and the rema
 
 **Branch flushes are the largest single source of overhead at 14.4 percent**, which is more than three times the cost of all the load-use stalls together. This points to where the design would be improved first. Stalls are a much smaller problem at 4.0 percent, which shows that forwarding is already handling nearly all of the data dependencies.
 
-Additional charts are available in [`docs/performance/`](docs/performance): [cycles comparison](docs/performance/Cycles_comparison.png), [execution time](docs/performance/Execution_time.png) and [overhead per program](docs/performance/Overhead_per_program.png).
+All six charts are in [`docs/performance/`](docs/performance) and are discussed in full in the [performance report](docs/reports/Performance_Evaluation_CPI_Analysis.pdf).
 
 <div align="right"><a href="#top">Back to top</a></div>
 
 ---
 
-## 11. Documentation
+## 12. Documentation
 
 | Document | Description |
 | --- | --- |
@@ -631,7 +803,7 @@ Additional charts are available in [`docs/performance/`](docs/performance): [cyc
 
 ---
 
-## 12. Limitations and Future Work
+## 13. Limitations and Future Work
 
 ### Current Limitations
 
@@ -656,7 +828,7 @@ Additional charts are available in [`docs/performance/`](docs/performance): [cyc
 
 ---
 
-## 13. Team
+## 14. Team
 
 | Name | Enrollment Number |
 | --- | --- |
