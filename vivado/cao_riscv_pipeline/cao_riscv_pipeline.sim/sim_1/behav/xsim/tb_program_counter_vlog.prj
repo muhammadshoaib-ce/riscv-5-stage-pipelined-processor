@@ -1,0 +1,10 @@
+# compile verilog/system verilog design source files
+verilog xil_defaultlib  \
+"../../../../cao_riscv_pipeline.srcs/sources_1/new/program_counter.v" \
+"../../../../cao_riscv_pipeline.srcs/sim_1/new/tb_program_counter.v" \
+
+# compile glbl module
+verilog xil_defaultlib "glbl.v"
+
+# Do not sort compile order
+nosort

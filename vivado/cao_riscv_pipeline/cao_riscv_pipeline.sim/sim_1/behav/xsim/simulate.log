@@ -1,0 +1,70 @@
+Vivado Simulator 2018.2
+Time resolution is 1 ps
+WARNING: File program.mem referenced on C:/Users/muham/Desktop/CAO_RISCV_5Stage_Pipelined_Processor/vivado/cao_riscv_pipeline/cao_riscv_pipeline.srcs/sources_1/new/instruction_memory.v at line 34 cannot be opened for reading. Please ensure that this file is available in the current working directory.
+
+=========== tb_riscv_top: 5-stage pipelined RISC-V ===========
+Each test compares 32 registers, 16 memory words, N, S, B and C
+N is measured from wb_valid (retired instructions), not assumed
+  ---- Test 1  basic : expected vs actual ----
+  registers  exp : x1=5 x2=10 x3=15 x4=5 x5=8192 x6=15 x7=20 x9=1
+  registers  act : x1=5 x2=10 x3=15 x4=5 x5=8192 x6=15 x7=20 x9=1
+  flushed    exp : x8=0 x10=0
+  flushed    act : x8=0 x10=0
+  memory     exp : [2000]=15
+  memory     act : [2000]=15
+  counts     exp : N=15  S=1  B=2  C=24
+  counts     act : N=15  S=1  B=2  C=24
+PASS  Test 1             basic N= 15  S= 1  B= 2  C=  24  CPI=1.600000
+  ---- Test 2  arith_logic : expected vs actual ----
+  registers  exp : x1=12 x2=10 x3=22 x4=2 x5=-2 x6=8 x7=14 x8=6 x9=-12 x12=-2 x13=12
+  registers  act : x1=12 x2=10 x3=22 x4=2 x5=-2 x6=8 x7=14 x8=6 x9=-12 x12=-2 x13=12
+  flushed    exp : x10=0 x11=0
+  flushed    act : x10=0 x11=0
+  memory         : not used by this program (all 16 words = 0, checked)
+  counts     exp : N=17  S=0  B=0  C=21
+  counts     act : N=17  S=0  B=0  C=21
+PASS  Test 2       arith_logic N= 17  S= 0  B= 0  C=  21  CPI=1.235294
+  ---- Test 3  immediates : expected vs actual ----
+  registers  exp : x1=100 x2=-1 x3=-2048 x4=2047 x5=240 x6=1365 x7=100 x8=-12 x11=255 x12=-2041
+  registers  act : x1=100 x2=-1 x3=-2048 x4=2047 x5=240 x6=1365 x7=100 x8=-12 x11=255 x12=-2041
+  flushed    exp : x9=0 x10=0
+  flushed    act : x9=0 x10=0
+  memory         : not used by this program (all 16 words = 0, checked)
+  counts     exp : N=16  S=0  B=0  C=20
+  counts     act : N=16  S=0  B=0  C=20
+PASS  Test 3        immediates N= 16  S= 0  B= 0  C=  20  CPI=1.250000
+  ---- Test 4  memory : expected vs actual ----
+  registers  exp : x1=11 x2=22 x3=33 x4=11 x5=22 x6=33 x7=11 x8=11 x10=-5 x11=-5 x30=8192
+  registers  act : x1=11 x2=22 x3=33 x4=11 x5=22 x6=33 x7=11 x8=11 x10=-5 x11=-5 x30=8192
+  flushed    exp : x9=0
+  flushed    act : x9=0
+  memory     exp : [2000]=11 [2004]=22 [2008]=33 [200c]=11 [2014]=-5 [203c]=11
+  memory     act : [2000]=11 [2004]=22 [2008]=33 [200c]=11 [2014]=-5 [203c]=11
+  counts     exp : N=24  S=0  B=0  C=28
+  counts     act : N=24  S=0  B=0  C=28
+PASS  Test 4            memory N= 24  S= 0  B= 0  C=  28  CPI=1.166667
+  ---- Test 5  branches : expected vs actual ----
+  registers  exp : x1=3 x2=3 x3=4 x5=10 x11=2 x13=4
+  registers  act : x1=3 x2=3 x3=4 x5=10 x11=2 x13=4
+  flushed    exp : x6=0 x10=0 x12=0
+  flushed    act : x6=0 x10=0 x12=0
+  memory         : not used by this program (all 16 words = 0, checked)
+  counts     exp : N=29  S=0  B=6  C=45
+  counts     act : N=29  S=0  B=6  C=45
+PASS  Test 5          branches N= 29  S= 0  B= 6  C=  45  CPI=1.551724
+  ---- Test 6  forwarding : expected vs actual ----
+  registers  exp : x1=1 x2=2 x3=3 x4=5 x5=10 x7=2 x8=2 x9=1 x10=7 x11=8 x12=99 x13=99 x14=5 x30=8192
+  registers  act : x1=1 x2=2 x3=3 x4=5 x5=10 x7=2 x8=2 x9=1 x10=7 x11=8 x12=99 x13=99 x14=5 x30=8192
+  memory     exp : [2000]=99 [2004]=5 [2008]=5
+  memory     act : [2000]=99 [2004]=5 [2008]=5
+  counts     exp : N=24  S=0  B=0  C=28
+  counts     act : N=24  S=0  B=0  C=28
+PASS  Test 6        forwarding N= 24  S= 0  B= 0  C=  28  CPI=1.166667
+  ---- Test 7  load_use : expected vs actual ----
+  registers  exp : x1=40 x2=2 x3=40 x4=42 x5=2 x6=42 x7=40 x8=40 x9=80 x10=40 x11=41 x12=81 x13=8196 x14=2 x15=8196 x30=8192
+  registers  act : x1=40 x2=2 x3=40 x4=42 x5=2 x6=42 x7=40 x8=40 x9=80 x10=40 x11=41 x12=81 x13=8196 x14=2 x15=8196 x30=8192
+  memory     exp : [2000]=40 [2004]=2 [2008]=40 [2010]=8196
+  memory     act : [2000]=40 [2004]=2 [2008]=40 [2010]=8196
+  counts     exp : N=27  S=4  B=0  C=35
+  counts     act : N=27  S=4  B=0  C=35
+PASS  Test 7          load_use N= 27  
