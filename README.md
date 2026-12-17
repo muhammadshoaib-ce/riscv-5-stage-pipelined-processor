@@ -14,7 +14,7 @@
 ![CPI](https://img.shields.io/badge/Average%20CPI-1.390-0076A8?style=for-the-badge)
 ![Status](https://img.shields.io/badge/Status-Completed-brightgreen?style=for-the-badge)
 
-<img src="sim/ripes/5%20stage%20processor/RISC-V%20Five-Stage%20Pipeline%20Processor.png" width="900" alt="RISC-V 5-Stage Pipelined Processor">
+<img src="sim/ripes/5%20stage%20processor/RISC-V%20Five-Stage%20Pipeline%20Processor.jpeg" width="900" alt="RISC-V 5-Stage Pipelined Processor">
 
 **CAO Project, Fall 2026**
 Department of Computer Engineering, Bahria University Islamabad
